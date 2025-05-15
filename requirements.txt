@@ -1,0 +1,10 @@
+tensorflow>=2.8.0
+numpy>=1.19.5
+# GDAL will be installed via Homebrew
+matplotlib>=3.5.0
+opencv-python>=4.5.5
+tqdm>=4.62.3
+scikit-learn>=1.0.2
+pillow>=8.4.0
+geopandas>=0.10.2
+rasterio>=1.2.10 
