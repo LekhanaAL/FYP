@@ -1,0 +1,12 @@
+model_checkpoint_path: "ckpt-3"
+all_model_checkpoint_paths: "ckpt-49"
+all_model_checkpoint_paths: "ckpt-50"
+all_model_checkpoint_paths: "ckpt-1"
+all_model_checkpoint_paths: "ckpt-2"
+all_model_checkpoint_paths: "ckpt-3"
+all_model_checkpoint_timestamps: 1748262537.592851
+all_model_checkpoint_timestamps: 1748262604.829855
+all_model_checkpoint_timestamps: 1748519299.019457
+all_model_checkpoint_timestamps: 1748519848.5356421
+all_model_checkpoint_timestamps: 1748520124.1867478
+last_preserved_timestamp: 1747718946.788029

@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeepWaterNet - Water Body Detection</title>
+    <style>
+        :root {
+            --primary-color: #2196F3;
+            --hover-color: #1976D2;
+            --background-color: #f5f5f5;
+            --card-background: #ffffff;
+            --text-color: #333333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--background-color);
+            color: var(--text-color);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            color: var(--primary-color);
+            margin-bottom: 10px;
+        }
+
+        .upload-section {
+            background-color: var(--card-background);
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .upload-button {
+            position: relative;
+            display: inline-block;
+            padding: 15px 30px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s, transform 0.2s;
+            overflow: hidden;
+        }
+
+        .upload-button:hover {
+            background-color: var(--hover-color);
+            transform: translateY(-2px);
+        }
+
+        .upload-button input[type="file"] {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .upload-button::after {
+            content: 'Upload Image';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .upload-button:hover::after {
+            content: 'Click or Drag & Drop';
+        }
+
+        .results-section {
+            display: none;
+            margin-top: 30px;
+        }
+
+        .image-container {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+
+        .image-card {
+            background-color: var(--card-background);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            transition: transform 0.3s;
+        }
+
+        .image-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .image-card img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
+        .image-card h3 {
+            margin: 10px 0;
+            color: var(--primary-color);
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .loading-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary-color);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            color: #f44336;
+            text-align: center;
+            margin: 10px 0;
+            display: none;
+        }
+
+        .file-info {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .history-section {
+            margin-top: 40px;
+            display: none;
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background-color: var(--card-background);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .history-table th,
+        .history-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        .history-table th {
+            background-color: var(--primary-color);
+            color: white;
+            font-weight: 500;
+        }
+
+        .history-table tr:hover {
+            background-color: #f5f5f5;
+        }
+
+        .history-table .view-button {
+            padding: 6px 12px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        .history-table .view-button:hover {
+            background-color: var(--hover-color);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            background-color: var(--card-background);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+
+        .tab.active {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .tab:hover:not(.active) {
+            background-color: #e3e3e3;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .prediction-details {
+            background-color: var(--card-background);
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        .prediction-details h3 {
+            color: var(--primary-color);
+            margin-top: 0;
+        }
+
+        .prediction-metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .metric-card {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            text-align: center;
+        }
+
+        .metric-card h4 {
+            margin: 0;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .metric-card p {
+            margin: 10px 0 0;
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>DeepWaterNet</h1>
+            <p>Upload a satellite image or .tif file to detect water bodies</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" onclick="showTab('upload')">Upload Image</button>
+            <button class="tab" onclick="showTab('history')">Prediction History</button>
+        </div>
+
+        <div id="uploadTab" class="tab-content active">
+            <div class="upload-section">
+                <div class="upload-button">
+                    <input type="file" id="fileInput" accept=".tif,.jpg,.jpeg,.png" onchange="handleFileSelect(event)">
+                </div>
+                <div class="file-info" id="fileInfo"></div>
+            </div>
+
+            <div class="loading" id="loading">
+                <div class="loading-spinner"></div>
+                <p>Processing image...</p>
+            </div>
+
+            <div class="error-message" id="errorMessage"></div>
+
+            <div class="results-section" id="resultsSection">
+                <div class="image-container">
+                    <div class="image-card">
+                        <h3>Input Image</h3>
+                        <img id="inputImage" alt="Input Image">
+                    </div>
+                    <div class="image-card">
+                        <h3>Water Mask</h3>
+                        <img id="predictionMask" alt="Prediction Mask">
+                    </div>
+                </div>
+                <div class="prediction-details" id="predictionDetails"></div>
+            </div>
+        </div>
+
+        <div id="historyTab" class="tab-content">
+            <div class="history-section" id="historySection">
+                <h2>Prediction History</h2>
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Filename</th>
+                            <th>Type</th>
+                            <th>Size</th>
+                            <th>Processing Time</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Update file info
+            const fileInfo = document.getElementById('fileInfo');
+            fileInfo.textContent = `Selected file: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)`;
+
+            // Show loading spinner
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('errorMessage').style.display = 'none';
+            document.getElementById('resultsSection').style.display = 'none';
+
+            // Create form data
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // Send to backend
+            fetch('/predict', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    // Display results
+                    document.getElementById('inputImage').src = data.input_image_url;
+                    document.getElementById('predictionMask').src = data.prediction_mask_url;
+                    document.getElementById('resultsSection').style.display = 'block';
+                } else {
+                    throw new Error(data.error || 'Prediction failed');
+                }
+            })
+            .catch(error => {
+                document.getElementById('errorMessage').textContent = error.message;
+                document.getElementById('errorMessage').style.display = 'block';
+            })
+            .finally(() => {
+                document.getElementById('loading').style.display = 'none';
+            });
+        }
+
+        // Add drag and drop support
+        const uploadSection = document.querySelector('.upload-section');
+        
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, highlight, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, unhighlight, false);
+        });
+
+        function highlight(e) {
+            uploadSection.classList.add('highlight');
+        }
+
+        function unhighlight(e) {
+            uploadSection.classList.remove('highlight');
+        }
+
+        uploadSection.addEventListener('drop', handleDrop, false);
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const file = dt.files[0];
+            
+            if (file) {
+                const input = document.getElementById('fileInput');
+                input.files = dt.files;
+                handleFileSelect({ target: { files: [file] } });
+            }
+        }
+
+        function showTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelector(`.tab[onclick="showTab('${tabName}')"]`).classList.add('active');
+
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(`${tabName}Tab`).classList.add('active');
+
+            // Load history if history tab is selected
+            if (tabName === 'history') {
+                loadPredictionHistory();
+            }
+        }
+
+        function loadPredictionHistory() {
+            fetch('/predictions')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        const tbody = document.getElementById('historyTableBody');
+                        tbody.innerHTML = '';
+
+                        data.predictions.forEach(pred => {
+                            const row = document.createElement('tr');
+                            row.innerHTML = `
+                                <td>${new Date(pred.upload_time).toLocaleString()}</td>
+                                <td>${pred.filename}</td>
+                                <td>${pred.file_type}</td>
+                                <td>${(pred.file_size / 1024 / 1024).toFixed(2)} MB</td>
+                                <td>${pred.processing_time.toFixed(2)}s</td>
+                                <td>
+                                    <button class="view-button" onclick="viewPrediction(${pred.id})">
+                                        View Details
+                                    </button>
+                                </td>
+                            `;
+                            tbody.appendChild(row);
+                        });
+
+                        document.getElementById('historySection').style.display = 'block';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading prediction history:', error);
+                });
+        }
+
+        function viewPrediction(predictionId) {
+            fetch(`/predictions/${predictionId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        const pred = data.prediction;
+                        const details = document.getElementById('predictionDetails');
+                        
+                        details.innerHTML = `
+                            <h3>Prediction Details</h3>
+                            <div class="prediction-metrics">
+                                <div class="metric-card">
+                                    <h4>Image Dimensions</h4>
+                                    <p>${pred.input_width} × ${pred.input_height}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Prediction Range</h4>
+                                    <p>${pred.prediction_min.toFixed(3)} - ${pred.prediction_max.toFixed(3)}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Mean Prediction</h4>
+                                    <p>${pred.prediction_mean.toFixed(3)}</p>
+                                </div>
+                                <div class="metric-card">
+                                    <h4>Processing Time</h4>
+                                    <p>${pred.processing_time.toFixed(2)}s</p>
+                                </div>
+                            </div>
+                            <div class="image-container">
+                                <div class="image-card">
+                                    <h3>Input Image</h3>
+                                    <img src="${pred.input_image_path.replace('static', '')}" alt="Input Image">
+                                </div>
+                                <div class="image-card">
+                                    <h3>Water Mask</h3>
+                                    <img src="${pred.prediction_path.replace('static', '')}" alt="Prediction Mask">
+                                </div>
+                            </div>
+                        `;
+
+                        // Switch to upload tab and show details
+                        showTab('upload');
+                        document.getElementById('resultsSection').style.display = 'block';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading prediction details:', error);
+                });
+        }
+
+        // Update handleFileSelect to show prediction details
+        const originalHandleFileSelect = handleFileSelect;
+        handleFileSelect = function(event) {
+            originalHandleFileSelect(event).then(data => {
+                if (data.status === 'success') {
+                    const details = document.getElementById('predictionDetails');
+                    details.innerHTML = `
+                        <h3>Prediction Details</h3>
+                        <div class="prediction-metrics">
+                            <div class="metric-card">
+                                <h4>Processing Time</h4>
+                                <p>${data.processing_time.toFixed(2)}s</p>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+        };
+    </script>
+</body>
+</html> 

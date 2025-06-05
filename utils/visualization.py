@@ -2,69 +2,74 @@
 Visualization utilities for DeepWaterNet
 """
 
+import tensorflow as tf
 import numpy as np
 import matplotlib.pyplot as plt
-import tensorflow as tf
-from config.config import *
+import seaborn as sns
+from config.config import RGB_INDICES, RGB_BANDS
 
 def create_rgb_composite(image):
     """
-    Create RGB composite from multispectral image
+    Create RGB composite from multi-band image
     
     Args:
-        image (np.ndarray): Multispectral image array
+        image (np.ndarray): Multi-band image
         
     Returns:
         np.ndarray: RGB composite
     """
-    # Extract RGB bands
-    r = image[BAND_INDICES['RED']]
-    g = image[BAND_INDICES['GREEN']]
-    b = image[BAND_INDICES['BLUE']]
-    
-    # Stack bands
-    rgb = np.stack([r, g, b], axis=-1)
-    
-    # Normalize to [0, 1]
-    rgb = np.clip(rgb, 0, 1)
-    
-    return rgb
+    rgb_image = image[..., RGB_BANDS]
+    return rgb_image
 
-def visualize_prediction(image, true_mask, pred_mask, save_path=None):
+def plot_confusion_matrix(confusion_matrix, save_path=None):
     """
-    Visualize model prediction alongside input and ground truth
+    Plot confusion matrix
     
     Args:
-        image (np.ndarray): Input image
-        true_mask (np.ndarray): Ground truth mask
-        pred_mask (np.ndarray): Predicted mask
-        save_path (str, optional): Path to save visualization
+        confusion_matrix (np.ndarray): 2x2 confusion matrix
+        save_path (str, optional): Path to save plot
     """
-    # Create RGB composite
-    rgb = create_rgb_composite(image)
-    
-    # Create figure
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-    
-    # Plot RGB image
-    axes[0].imshow(rgb)
-    axes[0].set_title('Input Image')
-    axes[0].axis('off')
-    
-    # Plot ground truth
-    axes[1].imshow(true_mask, cmap='gray')
-    axes[1].set_title('Ground Truth')
-    axes[1].axis('off')
-    
-    # Plot prediction
-    axes[2].imshow(pred_mask, cmap='gray')
-    axes[2].set_title('Prediction')
-    axes[2].axis('off')
-    
-    plt.tight_layout()
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(
+        confusion_matrix,
+        annot=True,
+        fmt='d',
+        cmap='Blues',
+        xticklabels=['Non-water', 'Water'],
+        yticklabels=['Non-water', 'Water']
+    )
+    plt.title('Confusion Matrix')
+    plt.ylabel('True Label')
+    plt.xlabel('Predicted Label')
     
     if save_path:
-        plt.savefig(save_path)
+        plt.savefig(save_path, bbox_inches='tight', dpi=300)
+        plt.close()
+    else:
+        plt.show()
+
+def plot_roc_curve(fpr, tpr, roc_auc, save_path=None):
+    """
+    Plot ROC curve
+    
+    Args:
+        fpr (np.ndarray): False positive rates
+        tpr (np.ndarray): True positive rates
+        roc_auc (float): Area under ROC curve
+        save_path (str, optional): Path to save plot
+    """
+    plt.figure(figsize=(8, 6))
+    plt.plot(fpr, tpr, color='darkorange', lw=2, label=f'ROC curve (AUC = {roc_auc:.2f})')
+    plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+    plt.xlim([0.0, 1.0])
+    plt.ylim([0.0, 1.05])
+    plt.xlabel('False Positive Rate')
+    plt.ylabel('True Positive Rate')
+    plt.title('Receiver Operating Characteristic (ROC) Curve')
+    plt.legend(loc="lower right")
+    
+    if save_path:
+        plt.savefig(save_path, bbox_inches='tight', dpi=300)
         plt.close()
     else:
         plt.show()
@@ -77,31 +82,39 @@ def plot_training_history(history, save_path=None):
         history (dict): Training history dictionary
         save_path (str, optional): Path to save plot
     """
-    # Create figure
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 5))
+    plt.figure(figsize=(15, 5))
     
     # Plot loss
-    ax1.plot(history['loss'], label='Training Loss')
-    ax1.plot(history['val_loss'], label='Validation Loss')
-    ax1.set_title('Loss')
-    ax1.set_xlabel('Epoch')
-    ax1.set_ylabel('Loss')
-    ax1.legend()
+    plt.subplot(1, 3, 1)
+    plt.plot(history['loss'], label='Training Loss')
+    plt.plot(history['val_loss'], label='Validation Loss')
+    plt.title('Model Loss')
+    plt.xlabel('Epoch')
+    plt.ylabel('Loss')
+    plt.legend()
     
-    # Plot metrics
-    ax2.plot(history['binary_accuracy'], label='Training Accuracy')
-    ax2.plot(history['val_binary_accuracy'], label='Validation Accuracy')
-    ax2.plot(history['mean_iou'], label='Training IoU')
-    ax2.plot(history['val_mean_iou'], label='Validation IoU')
-    ax2.set_title('Metrics')
-    ax2.set_xlabel('Epoch')
-    ax2.set_ylabel('Value')
-    ax2.legend()
+    # Plot accuracy
+    plt.subplot(1, 3, 2)
+    plt.plot(history['binary_accuracy'], label='Training Accuracy')
+    plt.plot(history['val_binary_accuracy'], label='Validation Accuracy')
+    plt.title('Model Accuracy')
+    plt.xlabel('Epoch')
+    plt.ylabel('Accuracy')
+    plt.legend()
+    
+    # Plot IoU
+    plt.subplot(1, 3, 3)
+    plt.plot(history['mean_iou'], label='Training IoU')
+    plt.plot(history['val_mean_iou'], label='Validation IoU')
+    plt.title('Model IoU')
+    plt.xlabel('Epoch')
+    plt.ylabel('IoU')
+    plt.legend()
     
     plt.tight_layout()
     
     if save_path:
-        plt.savefig(save_path)
+        plt.savefig(save_path, bbox_inches='tight', dpi=300)
         plt.close()
     else:
         plt.show()
@@ -112,43 +125,90 @@ def visualize_batch(model, dataset, num_samples=4, save_path=None):
     
     Args:
         model: Trained model
-        dataset: TensorFlow dataset
+        dataset: TF dataset
         num_samples (int): Number of samples to visualize
         save_path (str, optional): Path to save visualization
     """
-    # Get batch of images
-    for images, masks in dataset.take(1):
-        # Get predictions
-        predictions = model(images, training=False)
+    # Get a batch of images
+    for images, masks in dataset:
+        break
+    
+    # Get predictions
+    predictions = model(images[:num_samples], training=False)
+    
+    # Create figure
+    plt.figure(figsize=(15, 5 * num_samples))
+    
+    for i in range(num_samples):
+        # Plot input image (RGB composite)
+        plt.subplot(num_samples, 3, i * 3 + 1)
+        # Use numeric indices instead of string indices
+        rgb_image = tf.gather(images[i], RGB_INDICES, axis=-1).numpy()
+        plt.imshow(rgb_image)
+        plt.title('Input Image')
+        plt.axis('off')
         
-        # Create figure
-        fig, axes = plt.subplots(num_samples, 3, figsize=(15, 5 * num_samples))
+        # Plot ground truth mask
+        plt.subplot(num_samples, 3, i * 3 + 2)
+        plt.imshow(masks[i, ..., 0], cmap='gray')
+        plt.title('Ground Truth')
+        plt.axis('off')
         
-        for i in range(num_samples):
-            # Create RGB composite
-            rgb = create_rgb_composite(images[i].numpy())
-            
-            # Plot RGB image
-            axes[i, 0].imshow(rgb)
-            axes[i, 0].set_title('Input Image')
-            axes[i, 0].axis('off')
-            
-            # Plot ground truth
-            axes[i, 1].imshow(masks[i, ..., 0], cmap='gray')
-            axes[i, 1].set_title('Ground Truth')
-            axes[i, 1].axis('off')
-            
-            # Plot prediction
-            axes[i, 2].imshow(predictions[i, ..., 0], cmap='gray')
-            axes[i, 2].set_title('Prediction')
-            axes[i, 2].axis('off')
-        
-        plt.tight_layout()
-        
-        if save_path:
-            plt.savefig(save_path)
-            plt.close()
-        else:
-            plt.show()
-        
-        break 
+        # Plot prediction
+        plt.subplot(num_samples, 3, i * 3 + 3)
+        plt.imshow(predictions[i, ..., 0], cmap='gray')
+        plt.title('Prediction')
+        plt.axis('off')
+    
+    plt.tight_layout()
+    
+    if save_path:
+        plt.savefig(save_path, bbox_inches='tight', dpi=300)
+        plt.close()
+    else:
+        plt.show()
+
+def visualize_prediction(image, ground_truth, prediction, save_path=None):
+    """
+    Visualize a single prediction
+    
+    Args:
+        image (np.ndarray): Input image
+        ground_truth (np.ndarray, optional): Ground truth mask
+        prediction (np.ndarray): Predicted mask
+        save_path (str, optional): Path to save visualization
+    """
+    plt.figure(figsize=(15, 5))
+    
+    # Plot input image (RGB composite)
+    plt.subplot(1, 3, 1)
+    rgb_image = image[..., RGB_BANDS]
+    plt.imshow(rgb_image)
+    plt.title('Input Image')
+    plt.axis('off')
+    
+    # Plot ground truth if available
+    plt.subplot(1, 3, 2)
+    if ground_truth is not None:
+        plt.imshow(ground_truth, cmap='gray')
+        plt.title('Ground Truth')
+    else:
+        plt.text(0.5, 0.5, 'No Ground Truth Available',
+                horizontalalignment='center',
+                verticalalignment='center')
+        plt.title('Ground Truth (N/A)')
+    plt.axis('off')
+    
+    # Plot prediction
+    plt.subplot(1, 3, 3)
+    plt.imshow(prediction, cmap='gray')
+    plt.title('Prediction')
+    plt.axis('off')
+    
+    plt.tight_layout()
+    
+    if save_path:
+        plt.savefig(save_path, bbox_inches='tight', dpi=300)
+        plt.close()
+    else:
+        plt.show() 

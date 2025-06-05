@@ -10,13 +10,13 @@ BUFFER_SIZE = 1000
 
 # Training parameters
 EPOCHS = 50
-INITIAL_LEARNING_RATE = 0.002
-WEIGHT_DECAY = 1e-4
+INITIAL_LEARNING_RATE = 0.001
+WEIGHT_DECAY = 1e-5
 
 # Model parameters
 ENCODER_FILTERS = [32, 64, 128, 256, 320]
 DECODER_FILTERS = [256, 128, 64, 32]
-DROPOUT_RATE = 0.3
+DROPOUT_RATE = 0.2
 
 # ASPP parameters
 ASPP_DILATION_RATES = [6, 12, 18]
@@ -27,10 +27,10 @@ AUGMENTATION_PROBABILITY = 0.5
 NOISE_STD_RANGE = (0.001, 0.05)
 
 # Paths
-TRAIN_SCENE_DIR = "data/train/scenes"
-TRAIN_TRUTH_DIR = "data/train/truth"
-VAL_SCENE_DIR = "data/val/scenes"
-VAL_TRUTH_DIR = "data/val/truth"
+TRAIN_SCENE_DIR = "data/dset-s2/tra_scene"
+TRAIN_TRUTH_DIR = "data/dset-s2/tra_truth"
+VAL_SCENE_DIR = "data/dset-s2/val_scene"
+VAL_TRUTH_DIR = "data/dset-s2/val_truth"
 TF_RECORD_DIR = "data/tfrecords"
 CHECKPOINT_DIR = "checkpoints"
 
@@ -52,4 +52,5 @@ BAND_INDICES = {
 
 # Visualization parameters
 RGB_BANDS = ['RED', 'GREEN', 'BLUE']
+RGB_INDICES = [BAND_INDICES[band] for band in RGB_BANDS]
 VISUALIZATION_BATCH_SIZE = 4 

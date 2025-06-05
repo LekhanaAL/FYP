@@ -85,10 +85,10 @@ class Decoder(tf.keras.Model):
         # ASPP module
         self.aspp = ASPP()
         
-        # Upsampling blocks
+        # Upsampling blocks with skip connection handling
         self.upsampling_blocks = []
-        for filters in DECODER_FILTERS:
-            self.upsampling_blocks.append(self._upsampling_block(filters))
+        for i, filters in enumerate(DECODER_FILTERS):
+            self.upsampling_blocks.append(self._upsampling_block(filters, i))
         
         # Final convolution
         self.final_conv = tf.keras.Sequential([
@@ -96,20 +96,24 @@ class Decoder(tf.keras.Model):
             tf.keras.layers.Conv2D(1, 1, padding='same', activation='sigmoid')
         ])
     
-    def _upsampling_block(self, filters):
+    def _upsampling_block(self, filters, block_idx):
         """
-        Create an upsampling block
+        Create an upsampling block with optimized skip connection handling
         
         Args:
             filters (int): Number of filters
+            block_idx (int): Index of the block for skip connection matching
             
         Returns:
             tf.keras.Sequential: Upsampling block
         """
         return tf.keras.Sequential([
+            # First convolution
             tf.keras.layers.Conv2D(filters, 3, padding='same', use_bias=False),
             tf.keras.layers.BatchNormalization(),
             tf.keras.layers.ReLU(6.0),
+            
+            # Upsampling
             tf.keras.layers.Conv2DTranspose(
                 filters,
                 kernel_size=4,
@@ -118,12 +122,15 @@ class Decoder(tf.keras.Model):
                 use_bias=False
             ),
             tf.keras.layers.BatchNormalization(),
-            tf.keras.layers.ReLU(6.0)
+            tf.keras.layers.ReLU(6.0),
+            
+            # Skip connection projection if needed
+            tf.keras.layers.Conv2D(filters, 1, padding='same', use_bias=False) if block_idx < len(DECODER_FILTERS) - 1 else tf.keras.layers.Lambda(lambda x: x)
         ])
     
     def call(self, inputs, skip_connections, training=False):
         """
-        Forward pass through the decoder
+        Forward pass through the decoder with optimized skip connection handling
         
         Args:
             inputs (tf.Tensor): Input tensor from encoder
@@ -136,18 +143,26 @@ class Decoder(tf.keras.Model):
         # Process through ASPP
         x = self.aspp(inputs, training=training)
         
-        # Process through upsampling blocks with skip connections
+        # Process through upsampling blocks with optimized skip connection handling
         for i, block in enumerate(self.upsampling_blocks):
             # Get corresponding skip connection
             skip = skip_connections[-(i + 2)]
             
-            # Upsample and concatenate with skip connection
+            # Upsample and process
             x = block(x, training=training)
-            print(f"[DEBUG] Decoder upsampled x shape after block {i}: {x.shape}")
-            print(f"[DEBUG] Decoder skip connection shape at index {-(i+2)}: {skip.shape}")
+            
+            # Resize skip connection if needed (more efficient than resizing x)
+            if x.shape[1:3] != skip.shape[1:3]:
+                skip = tf.image.resize(skip, x.shape[1:3], method='bilinear')
+            
+            # Concatenate with skip connection
             x = tf.concat([x, skip], axis=-1)
         
         # Final convolution
         x = self.final_conv(x, training=training)
+        
+        # Upsample to match the original input/mask size (512x512)
+        if x.shape[1:3] != (512, 512):
+            x = tf.image.resize(x, (512, 512), method='bilinear')
         
         return x 

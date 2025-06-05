@@ -51,6 +51,9 @@ def write_tfrecord(image_paths, mask_paths, tfrecord_path, augment=False):
             image, _ = read_tiff(img_path)
             mask, _ = read_tiff(mask_path)
 
+            # Binarize mask: all values > 0 become 1.0, else 0.0
+            mask = (mask > 0).astype(np.float32)
+
             # Ensure mask has channel dimension
             if len(mask.shape) == 2:
                 mask = np.expand_dims(mask, axis=-1)

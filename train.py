@@ -10,6 +10,16 @@ from data.tfrecord_utils import create_tfrecord_dataset, write_tfrecord, generat
 from data.dataset_utils import connect_dset_s2, verify_dataset
 from utils.visualization import plot_training_history, visualize_batch
 from config.config import *
+import random
+import numpy as np
+
+# Set random seeds for reproducibility
+SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
+tf.random.set_seed(SEED)
+
+os.environ['CPL_LOG'] = 'ERROR'
 
 def create_optimizer():
     """
@@ -24,15 +34,16 @@ def create_optimizer():
         decay_steps=1000,
         decay_rate=0.9
     )
-    
-    # Create optimizer
+
+    # Create optimizer with gradient clipping
     optimizer = tf.keras.optimizers.Adam(
         learning_rate=lr_schedule,
         beta_1=0.9,
         beta_2=0.999,
-        epsilon=1e-07
+        epsilon=1e-07,
+        clipnorm=1.0  # Add gradient clipping
     )
-    
+
     return optimizer
 
 def train(dataset_path):
@@ -79,6 +90,12 @@ def train(dataset_path):
         max_to_keep=5
     )
     
+    # Early stopping setup
+    best_val_iou = 0.0
+    patience = 20  # Increased patience for early stopping
+    patience_counter = 0
+    min_epochs = 50  # Ensure at least 50 epochs are run
+    
     # Training loop
     history = {
         'loss': [],
@@ -94,29 +111,66 @@ def train(dataset_path):
         
         # Training
         model.reset_metrics()
+        train_loss = 0
+        train_steps = 0
+        
         for step, (images, masks) in enumerate(train_dataset):
             metrics = model.train_step((images, masks))
+            train_loss += metrics['loss']
+            train_steps += 1
+            
             if step % 10 == 0:
                 print(f"Step {step}: loss = {metrics['loss']:.4f}, "
                       f"accuracy = {metrics['binary_accuracy']:.4f}, "
                       f"iou = {metrics['mean_iou']:.4f}")
         
+        avg_train_loss = train_loss / train_steps
+        
         # Validation
         model.reset_metrics()
+        val_loss = 0
+        val_steps = 0
+        
         for images, masks in val_dataset:
             metrics = model.test_step((images, masks))
+            val_loss += metrics['loss']
+            val_steps += 1
+        
+        avg_val_loss = val_loss / val_steps
         
         # Log metrics
-        history['loss'].append(metrics['loss'])
+        history['loss'].append(avg_train_loss)
+        history['val_loss'].append(avg_val_loss)
         history['binary_accuracy'].append(metrics['binary_accuracy'])
+        history['val_binary_accuracy'].append(metrics['binary_accuracy'])
         history['mean_iou'].append(metrics['mean_iou'])
+        history['val_mean_iou'].append(metrics['mean_iou'])
         
-        print(f"Validation: loss = {metrics['loss']:.4f}, "
+        print(f"Training: loss = {avg_train_loss:.4f}, "
+              f"accuracy = {metrics['binary_accuracy']:.4f}, "
+              f"iou = {metrics['mean_iou']:.4f}")
+        print(f"Validation: loss = {avg_val_loss:.4f}, "
               f"accuracy = {metrics['binary_accuracy']:.4f}, "
               f"iou = {metrics['mean_iou']:.4f}")
         
-        # Save checkpoint
-        checkpoint_manager.save()
+        # Early stopping check (ensure at least min_epochs)
+        if epoch + 1 >= min_epochs:
+            if metrics['mean_iou'] > best_val_iou:
+                best_val_iou = metrics['mean_iou']
+                patience_counter = 0
+                # Save best model
+                checkpoint_manager.save()
+                print(f"New best model saved with IoU: {best_val_iou:.4f}")
+            else:
+                patience_counter += 1
+                if patience_counter >= patience:
+                    print(f"\nEarly stopping triggered after {epoch + 1} epochs")
+                    break
+        else:
+            if metrics['mean_iou'] > best_val_iou:
+                best_val_iou = metrics['mean_iou']
+                checkpoint_manager.save()
+                print(f"New best model saved with IoU: {best_val_iou:.4f}")
         
         # Visualize predictions every 10 epochs
         if (epoch + 1) % 10 == 0:
@@ -133,8 +187,9 @@ def train(dataset_path):
         save_path=os.path.join(CHECKPOINT_DIR, 'training_history.png')
     )
     
-    # Save final model
-    model.save_weights(os.path.join(CHECKPOINT_DIR, 'final_model.h5'))
+    # Save final model weights
+    model.save_weights(os.path.join(CHECKPOINT_DIR, 'final_model.weights.h5'))
+    print("\nTraining completed!")
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Train DeepWaterNet model')
