@@ -34,7 +34,7 @@ def create_optimizer():
         decay_steps=1000,
         decay_rate=0.9
     )
-
+    
     # Create optimizer with gradient clipping
     optimizer = tf.keras.optimizers.Adam(
         learning_rate=lr_schedule,
@@ -43,7 +43,7 @@ def create_optimizer():
         epsilon=1e-07,
         clipnorm=1.0  # Add gradient clipping
     )
-
+    
     return optimizer
 
 def train(dataset_path):
@@ -169,7 +169,7 @@ def train(dataset_path):
         else:
             if metrics['mean_iou'] > best_val_iou:
                 best_val_iou = metrics['mean_iou']
-                checkpoint_manager.save()
+        checkpoint_manager.save()
                 print(f"New best model saved with IoU: {best_val_iou:.4f}")
         
         # Visualize predictions every 10 epochs

@@ -80,10 +80,10 @@ def predict():
             'confidence': float(np.max(pred_mask[0]))
         }
         
-        return jsonify({
+            return jsonify({
             'mask': mask_b64,
             'metrics': metrics
-        })
+            })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

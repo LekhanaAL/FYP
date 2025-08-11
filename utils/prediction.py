@@ -86,6 +86,26 @@ def load_regular_image(image_path):
     
     return image
 
+def preprocess_for_inference(image, patch_size=PATCH_SIZE):
+    """
+    Preprocess an in-memory image (numpy array or PIL Image) for model inference.
+    - Normalizes to [0, 1]
+    - Resizes to model input size
+    - Converts to 6 channels if needed
+    """
+    if isinstance(image, Image.Image):
+        image = np.array(image)
+    image = image.astype(np.float32) / 255.0
+    if len(image.shape) == 2:
+        image = np.stack([image] * 3, axis=-1)
+    elif image.shape[-1] == 4:
+        image = image[..., :3]
+    image = tf.image.resize(image, (patch_size, patch_size)).numpy()
+    if image.shape[-1] == 3:
+        image = np.repeat(image, 2, axis=-1)
+    image = np.expand_dims(image, axis=0)
+    return image
+
 def predict_image(model, image_path, output_path=None):
     """
     Make prediction on an image
