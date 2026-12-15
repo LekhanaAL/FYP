@@ -5,6 +5,15 @@ Encoder module for DeepWaterNet
 import tensorflow as tf
 from config.config import *
 
+class _Residual(tf.keras.layers.Layer):
+    def __init__(self, block, **kwargs):
+        super().__init__(**kwargs)
+        self.block = block
+
+    def call(self, x, training=False):
+        return x + self.block(x, training=training)
+
+
 class Encoder(tf.keras.Model):
     def __init__(self, name="encoder"):
         super(Encoder, self).__init__(name=name)
@@ -18,18 +27,23 @@ class Encoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0)
         ])
         
         # Inverted residual blocks
         self.blocks = []
         for i in range(len(ENCODER_FILTERS) - 1):
-            self.blocks.append(self._inverted_residual_block(
+            block = self._inverted_residual_block(
                 ENCODER_FILTERS[i],
                 ENCODER_FILTERS[i + 1],
                 stride=2 if i < len(ENCODER_FILTERS) - 2 else 1
-            ))
+            )
+            # Register each block as a named attribute. Layers held only in a plain
+            # Python list never had their BatchNorm moving statistics updated, so the
+            # model behaved completely differently at inference (training=False).
+            setattr(self, f'block_{i}', block)
+            self.blocks.append(block)
         
         # Final layers
         self.final_conv = tf.keras.Sequential([
@@ -39,7 +53,7 @@ class Encoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0)
         ])
         
@@ -69,7 +83,7 @@ class Encoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0),
             
             # Depthwise convolution
@@ -79,7 +93,7 @@ class Encoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0),
             
             # Pointwise projection
@@ -89,15 +103,13 @@ class Encoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization()
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM)
         ])
         
-        # Add residual connection if input and output shapes match
+        # Residual connection when shapes match (the previous Sequential([block, Add()])
+        # could not work: Add() needs two inputs)
         if stride == 1 and in_channels == out_channels:
-            return tf.keras.Sequential([
-                block,
-                tf.keras.layers.Add()
-            ])
+            return _Residual(block)
         return block
     
     def call(self, inputs, training=False):

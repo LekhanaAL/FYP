@@ -14,7 +14,7 @@ class ASPP(tf.keras.layers.Layer):
             tf.keras.layers.GlobalAveragePooling2D(),
             tf.keras.layers.Lambda(lambda x: tf.expand_dims(tf.expand_dims(x, 1), 1)),
             tf.keras.layers.Conv2D(filters, 1, padding='same'),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0)
         ])
         
@@ -29,21 +29,24 @@ class ASPP(tf.keras.layers.Layer):
                     padding='same',
                     use_bias=False
                 ),
-                tf.keras.layers.BatchNormalization(),
+                tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
                 tf.keras.layers.ReLU(6.0)
             ]))
         
+        for i, b in enumerate(self.conv_blocks):  # see note in encoder.py
+            setattr(self, f'dilated_{i}', b)
+
         # 1x1 convolution branch
         self.conv_1x1 = tf.keras.Sequential([
             tf.keras.layers.Conv2D(filters, 1, padding='same', use_bias=False),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0)
         ])
         
         # Final projection
         self.final_conv = tf.keras.Sequential([
             tf.keras.layers.Conv2D(filters, 1, padding='same', use_bias=False),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0),
             tf.keras.layers.Dropout(DROPOUT_RATE)
         ])
@@ -88,7 +91,9 @@ class Decoder(tf.keras.Model):
         # Upsampling blocks with skip connection handling
         self.upsampling_blocks = []
         for i, filters in enumerate(DECODER_FILTERS):
-            self.upsampling_blocks.append(self._upsampling_block(filters, i))
+            block = self._upsampling_block(filters, i)
+            setattr(self, f'up_{i}', block)  # see note in encoder.py
+            self.upsampling_blocks.append(block)
         
         # Final convolution
         self.final_conv = tf.keras.Sequential([
@@ -110,7 +115,7 @@ class Decoder(tf.keras.Model):
         return tf.keras.Sequential([
             # First convolution
             tf.keras.layers.Conv2D(filters, 3, padding='same', use_bias=False),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0),
             
             # Upsampling
@@ -121,48 +126,36 @@ class Decoder(tf.keras.Model):
                 padding='same',
                 use_bias=False
             ),
-            tf.keras.layers.BatchNormalization(),
+            tf.keras.layers.BatchNormalization(momentum=BN_MOMENTUM),
             tf.keras.layers.ReLU(6.0),
             
             # Skip connection projection if needed
             tf.keras.layers.Conv2D(filters, 1, padding='same', use_bias=False) if block_idx < len(DECODER_FILTERS) - 1 else tf.keras.layers.Lambda(lambda x: x)
         ])
     
-    def call(self, inputs, skip_connections, training=False):
+    def call(self, inputs, skip_connections, training=False, output_size=None):
         """
-        Forward pass through the decoder with optimized skip connection handling
-        
-        Args:
-            inputs (tf.Tensor): Input tensor from encoder
-            skip_connections (list): List of skip connection tensors
-            training (bool): Whether in training mode
-            
-        Returns:
-            tf.Tensor: Decoded features
+        Forward pass through the decoder.
+
+        Encoder skips (stride relative to input): [/2, /4, /8, /16, /16, /16].
+        Upsampling blocks produce /8, /4, /2, /1, so each block is fused with the
+        encoder feature map at the SAME resolution. The previous version fused the
+        deepest /16 maps and bilinearly upsampled them, so the fine-detail skips
+        were never used.
         """
-        # Process through ASPP
         x = self.aspp(inputs, training=training)
-        
-        # Process through upsampling blocks with optimized skip connection handling
-        for i, block in enumerate(self.upsampling_blocks):
-            # Get corresponding skip connection
-            skip = skip_connections[-(i + 2)]
-            
-            # Upsample and process
+
+        stage_skips = [skip_connections[2], skip_connections[1], skip_connections[0], None]
+        for block, skip in zip(self.upsampling_blocks, stage_skips):
             x = block(x, training=training)
-            
-            # Resize skip connection if needed (more efficient than resizing x)
-            if x.shape[1:3] != skip.shape[1:3]:
-                skip = tf.image.resize(skip, x.shape[1:3], method='bilinear')
-            
-            # Concatenate with skip connection
-            x = tf.concat([x, skip], axis=-1)
-        
-        # Final convolution
+            if skip is not None:
+                if x.shape[1:3] != skip.shape[1:3]:
+                    skip = tf.image.resize(skip, tf.shape(x)[1:3], method='bilinear')
+                x = tf.concat([x, skip], axis=-1)
+
         x = self.final_conv(x, training=training)
-        
-        # Upsample to match the original input/mask size (512x512)
-        if x.shape[1:3] != (512, 512):
-            x = tf.image.resize(x, (512, 512), method='bilinear')
-        
-        return x 
+
+        # Match the input size (was hard-coded to 512x512, which broke full-scene inference)
+        if output_size is not None and x.shape[1:3] != tuple(output_size):
+            x = tf.image.resize(x, output_size, method='bilinear')
+        return x

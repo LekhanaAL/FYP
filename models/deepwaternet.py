@@ -17,10 +17,20 @@ class DeepWaterNet(tf.keras.Model):
         
         # Initialize metrics
         self.binary_accuracy = tf.keras.metrics.BinaryAccuracy(name='binary_accuracy')
+        # mean_iou = average of water and non-water IoU (Keras default)
+        # water_iou = IoU of the water class only (the number usually reported for water mapping)
         self.mean_iou = tf.keras.metrics.BinaryIoU(name='mean_iou', threshold=0.5)
+        self.water_iou = tf.keras.metrics.BinaryIoU(target_class_ids=[1], name='water_iou', threshold=0.5)
         
         # Initialize loss
-        self.loss_fn = tf.keras.losses.BinaryCrossentropy()
+        self.bce = tf.keras.losses.BinaryCrossentropy()
+
+    def loss_fn(self, targets, predictions):
+        """BCE + soft Dice. Water is ~20% of pixels, so plain BCE favours 'no water'."""
+        bce = self.bce(targets, predictions)
+        inter = tf.reduce_sum(targets * predictions)
+        dice = 1.0 - (2.0 * inter + 1.0) / (tf.reduce_sum(targets) + tf.reduce_sum(predictions) + 1.0)
+        return bce + dice
     
     def call(self, inputs, training=False):
         """
@@ -38,12 +48,9 @@ class DeepWaterNet(tf.keras.Model):
         
         # Get skip connections
         skip_connections = self.encoder.get_skip_connections()
-        print("[DEBUG] Encoder skip connection shapes:")
-        for i, s in enumerate(skip_connections):
-            print(f"  skip_connections[{i}]: {s.shape}")
-        
-        # Decode features
-        decoded = self.decoder(encoded, skip_connections, training=training)
+        # Decode features back to input resolution
+        decoded = self.decoder(encoded, skip_connections, training=training,
+                               output_size=inputs.shape[1:3])
         
         return decoded
     
@@ -76,11 +83,13 @@ class DeepWaterNet(tf.keras.Model):
         # Update metrics
         self.binary_accuracy.update_state(targets, predictions)
         self.mean_iou.update_state(targets, predictions)
+        self.water_iou.update_state(targets, predictions)
         
         return {
             'loss': loss,
             'binary_accuracy': self.binary_accuracy.result(),
-            'mean_iou': self.mean_iou.result()
+            'mean_iou': self.mean_iou.result(),
+            'water_iou': self.water_iou.result()
         }
     
     def test_step(self, data):
@@ -104,17 +113,20 @@ class DeepWaterNet(tf.keras.Model):
         # Update metrics
         self.binary_accuracy.update_state(targets, predictions)
         self.mean_iou.update_state(targets, predictions)
+        self.water_iou.update_state(targets, predictions)
         
         return {
             'loss': loss,
             'binary_accuracy': self.binary_accuracy.result(),
-            'mean_iou': self.mean_iou.result()
+            'mean_iou': self.mean_iou.result(),
+            'water_iou': self.water_iou.result()
         }
     
     def reset_metrics(self):
         """Reset all metrics"""
         self.binary_accuracy.reset_state()
         self.mean_iou.reset_state()
+        self.water_iou.reset_state()
     
     def compile(self, optimizer, **kwargs):
         """

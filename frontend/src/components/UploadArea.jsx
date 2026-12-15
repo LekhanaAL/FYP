@@ -1,46 +1,40 @@
-import React, { useRef } from 'react';
-import { Box, Button, Typography } from '@mui/material';
+import React, { useRef, useState } from 'react';
+import { Box, Typography } from '@mui/material';
 
-export default function UploadArea({ onFileSelected }) {
+export default function UploadArea({ onFileSelected, file }) {
   const fileInputRef = useRef();
+  const [over, setOver] = useState(false);
 
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      onFileSelected(e.target.files[0]);
-    }
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      onFileSelected(e.dataTransfer.files[0]);
-    }
+  const pick = (files) => {
+    if (files && files[0]) onFileSelected(files[0]);
   };
 
   return (
     <Box
-      onDrop={handleDrop}
-      onDragOver={(e) => e.preventDefault()}
-      sx={{
-        border: '2px dashed #1976d2',
-        borderRadius: 2,
-        p: 4,
-        textAlign: 'center',
-        cursor: 'pointer',
-        mb: 2,
-      }}
+      onDrop={(e) => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files); }}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
       onClick={() => fileInputRef.current.click()}
+      sx={{
+        border: '2px dashed',
+        borderColor: over ? 'primary.main' : 'divider',
+        bgcolor: over ? 'action.hover' : 'transparent',
+        borderRadius: 2, p: 4, textAlign: 'center', cursor: 'pointer', mb: 2,
+      }}
     >
       <Typography variant="h6" color="primary">
-        Drag & Drop or Click to Upload Image
+        Drop a Sentinel-2 GeoTIFF or click to choose
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        {file ? `${file.name} (${(file.size / 1e6).toFixed(1)} MB)` : '6 bands: B2, B3, B4, B8, B11, B12 at 10 m'}
       </Typography>
       <input
         type="file"
-        accept="image/*"
+        accept=".tif,.tiff"
         ref={fileInputRef}
         style={{ display: 'none' }}
-        onChange={handleFileChange}
+        onChange={(e) => pick(e.target.files)}
       />
     </Box>
   );
-} 
+}

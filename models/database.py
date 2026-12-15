@@ -11,9 +11,12 @@ import os
 # Create base class for declarative models
 Base = declarative_base()
 
+# Schema changed (v2): the table is named predictions_v2 so an old deepwaternet.db
+# with the previous columns doesn't break queries.
+
 class Prediction(Base):
     """Model for storing predictions"""
-    __tablename__ = 'predictions'
+    __tablename__ = 'predictions_v2'
 
     id = Column(Integer, primary_key=True)
     filename = Column(String(255), nullable=False)
@@ -23,41 +26,48 @@ class Prediction(Base):
     prediction_path = Column(String(255), nullable=False)
     input_image_path = Column(String(255), nullable=False)
     
+    overlay_path = Column(String(255))
+
     # Prediction metrics
-    prediction_min = Column(Float)
-    prediction_max = Column(Float)
-    prediction_mean = Column(Float)
-    
+    water_percentage = Column(Float)
+    water_area_km2 = Column(Float)
+    mean_confidence = Column(Float)
+    water_iou = Column(Float)          # only when a ground-truth mask was uploaded
+
     # Image dimensions
     input_height = Column(Integer)
     input_width = Column(Integer)
     input_channels = Column(Integer)
-    
+
     # Processing time
     processing_time = Column(Float)  # in seconds
 
     def to_dict(self):
-        """Convert model to dictionary"""
+        """Convert model to dictionary (paths returned as /static URLs)"""
+        url = lambda p: '/' + p.replace(os.sep, '/') if p else None
         return {
             'id': self.id,
             'filename': self.filename,
             'file_type': self.file_type,
             'file_size': self.file_size,
-            'upload_time': self.upload_time.isoformat(),
-            'prediction_path': self.prediction_path,
-            'input_image_path': self.input_image_path,
-            'prediction_min': self.prediction_min,
-            'prediction_max': self.prediction_max,
-            'prediction_mean': self.prediction_mean,
+            'upload_time': self.upload_time.isoformat() + 'Z',
+            'rgb_url': url(self.input_image_path),
+            'mask_url': url(self.prediction_path),
+            'overlay_url': url(self.overlay_path),
+            'water_percentage': self.water_percentage,
+            'water_area_km2': self.water_area_km2,
+            'mean_confidence': self.mean_confidence,
+            'water_iou': self.water_iou,
             'input_height': self.input_height,
             'input_width': self.input_width,
             'input_channels': self.input_channels,
-            'processing_time': self.processing_time
+            'processing_time': self.processing_time,
         }
+
 
 # Create database engine
 DATABASE_URL = os.getenv('DATABASE_URL', 'sqlite:///deepwaternet.db')
-engine = create_engine(DATABASE_URL)
+engine = create_engine(DATABASE_URL, connect_args={'check_same_thread': False} if DATABASE_URL.startswith('sqlite') else {})
 
 # Create all tables
 Base.metadata.create_all(engine)

@@ -1,71 +1,56 @@
 import React, { useState } from 'react';
-import { Container, Typography, CircularProgress, Alert } from '@mui/material';
+import { Container, Typography, CircularProgress, Alert, Button, Stack } from '@mui/material';
 import UploadArea from './components/UploadArea';
 import ResultsDisplay from './components/ResultsDisplay';
 import { predictImage } from './api';
-import axios from 'axios';
 
 function App() {
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null);
-  const [mask, setMask] = useState(null);
-  const [metrics, setMetrics] = useState(null);
+  const [scene, setScene] = useState(null);
+  const [truth, setTruth] = useState(null);
+  const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const handleFileSelected = (file) => {
-    setSelectedFile(file);
-    setMask(null);
-    setMetrics(null);
+    setScene(file);
+    setResult(null);
     setError(null);
-    const reader = new FileReader();
-    reader.onload = (e) => setImagePreview(e.target.result);
-    reader.readAsDataURL(file);
   };
 
   const handlePredict = async () => {
-    if (!selectedFile) return;
+    if (!scene) return;
     setLoading(true);
     setError(null);
     try {
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      const response = await axios.post('http://localhost:5001/predict', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-      const result = response.data;
-      setMask(result.mask);
-      setMetrics(result.metrics);
+      setResult(await predictImage(scene, truth));
     } catch (err) {
-      setError('Prediction failed. Please try again.');
+      setError(err.message);
+      setResult(null);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
-      <Typography variant="h4" align="center" gutterBottom>
-        DeepWaterNet Segmentation Demo
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Typography variant="h4" gutterBottom>DeepWaterNet</Typography>
+      <Typography color="text.secondary" gutterBottom>
+        Surface-water segmentation for 6-band Sentinel-2 L2A GeoTIFFs.
       </Typography>
-      <UploadArea onFileSelected={handleFileSelected} />
-      {selectedFile && (
-        <>
-          <img
-            src={imagePreview}
-            alt="Preview"
-            style={{ maxWidth: 256, display: 'block', margin: '0 auto 16px' }}
-          />
-          <button onClick={handlePredict} disabled={loading} style={{ display: 'block', margin: '0 auto' }}>
-            Predict
-          </button>
-        </>
-      )}
-      {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 2 }} />}
-      {error && <Alert severity="error">{error}</Alert>}
-      {mask && (
-        <ResultsDisplay image={imagePreview} mask={mask} metrics={metrics} />
-      )}
+      <UploadArea onFileSelected={handleFileSelected} file={scene} />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+        <Button component="label" variant="outlined">
+          {truth ? `Truth: ${truth.name}` : 'Add ground-truth mask (optional)'}
+          <input hidden type="file" accept=".tif,.tiff" onChange={(e) => setTruth(e.target.files[0] || null)} />
+        </Button>
+        <Button variant="contained" onClick={handlePredict} disabled={!scene || loading}>
+          {loading ? <CircularProgress size={20} color="inherit" /> : 'Predict'}
+        </Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+      {result && <ResultsDisplay result={result} />}
     </Container>
   );
 }
 
-export default App; 
+export default App;

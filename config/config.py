@@ -5,8 +5,16 @@ Configuration parameters for DeepWaterNet
 # Data parameters
 PATCH_SIZE = 512
 NUM_BANDS = 6
-BATCH_SIZE = 4
+BATCH_SIZE = 8
 BUFFER_SIZE = 1000
+
+# Patch training / evaluation (native resolution, no whole-scene resizing)
+TRAIN_PATCH_SIZE = 256
+STEPS_PER_EPOCH = 60
+VAL_SCENES_FROM_TRAIN = 8   # carved from tra_scene for checkpoint selection
+SPLIT_SEED = 42
+EVAL_TILE = 512             # must be a multiple of 16
+EVAL_OVERLAP = 64
 
 # Training parameters
 EPOCHS = 50
@@ -17,6 +25,9 @@ WEIGHT_DECAY = 1e-5
 ENCODER_FILTERS = [32, 64, 128, 256, 320]
 DECODER_FILTERS = [256, 128, 64, 32]
 DROPOUT_RATE = 0.2
+# 0.99 (Keras default) lags far behind the weights in a short run, so inference-mode
+# outputs collapse; 0.9 tracks the batch statistics closely enough.
+BN_MOMENTUM = 0.9
 
 # ASPP parameters
 ASPP_DILATION_RATES = [6, 12, 18]
@@ -50,7 +61,12 @@ BAND_INDICES = {
     'SWIR2': 12
 }
 
+# Position of each band in the 6-band dset-s2 arrays.
+# BAND_INDICES above are Sentinel-2 band *numbers* (B2, B3, ...), not array positions;
+# using them as indices (as RGB_INDICES did) picks the wrong or out-of-range channels.
+BAND_POS = {'BLUE': 0, 'GREEN': 1, 'RED': 2, 'NIR': 3, 'SWIR1': 4, 'SWIR2': 5}
+
 # Visualization parameters
 RGB_BANDS = ['RED', 'GREEN', 'BLUE']
-RGB_INDICES = [BAND_INDICES[band] for band in RGB_BANDS]
-VISUALIZATION_BATCH_SIZE = 4 
+RGB_INDICES = [BAND_POS[band] for band in RGB_BANDS]
+VISUALIZATION_BATCH_SIZE = 8 

@@ -5,42 +5,44 @@ Data preprocessing utilities for DeepWaterNet
 import os
 import numpy as np
 import tensorflow as tf
-from osgeo import gdal
+try:
+    from osgeo import gdal
+except ImportError:  # GDAL is hard to install on some machines; tifffile reads these GeoTIFFs too
+    gdal = None
+    import tifffile
 from config.config import *
 
-def read_tiff(file_path):
+def read_tiff(file_path, is_mask=False):
     """
-    Read a GeoTIFF file and return the image array and metadata
-    
-    Args:
-        file_path (str): Path to the GeoTIFF file
-        
-    Returns:
-        tuple: (image_array, metadata_dict)
+    Read a GeoTIFF and return (array, metadata).
+
+    Returns images as (H, W, C) float32 reflectance in [0, 1] and masks as (H, W) uint8 {0, 1}.
+
+    FIX: GDAL's ReadAsArray() returns (bands, H, W). The old code never transposed it,
+    so every downstream `image[..., :6]` kept the first 6 *pixel columns* instead of
+    the 6 bands, and masks were divided by 10000 like reflectance.
     """
-    dataset = gdal.Open(file_path)
-    if dataset is None:
-        raise ValueError(f"Could not open file: {file_path}")
-    
-    # Get image dimensions
-    width = dataset.RasterXSize
-    height = dataset.RasterYSize
-    num_bands = dataset.RasterCount
-    
-    # Read image data
-    image = dataset.ReadAsArray()
-    
-    # Get geospatial metadata
-    metadata = {
-        'geoextent': dataset.GetGeoTransform(),
-        'projection': dataset.GetProjection(),
-        'epsg': dataset.GetSpatialRef().GetAttrValue('AUTHORITY', 1)
-    }
-    
-    # Normalize pixel values
-    image = image.astype(np.float32) / 10000.0
-    image = np.clip(image, 0, 1)
-    
+    metadata = {}
+    if gdal is not None:
+        dataset = gdal.Open(file_path)
+        if dataset is None:
+            raise ValueError(f"Could not open file: {file_path}")
+        array = dataset.ReadAsArray()
+        srs = dataset.GetSpatialRef()
+        metadata = {
+            'geoextent': dataset.GetGeoTransform(),
+            'projection': dataset.GetProjection(),
+            'epsg': srs.GetAttrValue('AUTHORITY', 1) if srs is not None else None,
+        }
+    else:
+        array = tifffile.imread(file_path)
+
+    if is_mask:
+        return (array > 0).astype(np.uint8), metadata
+
+    if array.ndim == 3 and array.shape[0] == NUM_BANDS:   # (C, H, W) -> (H, W, C)
+        array = np.transpose(array, (1, 2, 0))
+    image = np.clip(array.astype(np.float32) / 10000.0, 0, 1)
     return image, metadata
 
 def crop_patch(image, mask, patch_size=PATCH_SIZE):

@@ -1,0 +1,198 @@
+{
+ "test_scenes": 31,
+ "parameters": 6801345,
+ "threshold": 0.5,
+ "deepwaternet": {
+  "pooled": {
+   "water_iou": 0.9556928106421138,
+   "mean_iou": 0.9720784131665667,
+   "accuracy": 0.990762549510132,
+   "precision": 0.9815848077700939,
+   "recall": 0.9731406789540842,
+   "f1": 0.9773445046600449
+  },
+  "per_scene_mean": {
+   "water_iou": 0.9161815819175863,
+   "mean_iou": 0.9510395045987973,
+   "accuracy": 0.9893445402922603,
+   "precision": 0.9627707170792925,
+   "recall": 0.9495438518412568,
+   "f1": 0.9544364344192071
+  }
+ },
+ "mndwi_baseline": {
+  "pooled": {
+   "water_iou": 0.8324383163135295,
+   "mean_iou": 0.8943097167956586,
+   "accuracy": 0.9640147494779227,
+   "precision": 0.9469772378054938,
+   "recall": 0.8731347294287072,
+   "f1": 0.9085580768559957
+  },
+  "per_scene_mean": {
+   "water_iou": 0.748433137651227,
+   "mean_iou": 0.8486006137062038,
+   "accuracy": 0.959798165341701,
+   "precision": 0.8940484813132072,
+   "recall": 0.8250111988159693,
+   "f1": 0.8319668824189482
+  }
+ },
+ "per_scene": [
+  {
+   "scene": "S2A_L2A_20190318_N0211_R061_6Bands_S1.tif",
+   "model_water_iou": 0.7106063713426306,
+   "mndwi_water_iou": 0.8010770369152347
+  },
+  {
+   "scene": "S2A_L2A_20190318_N0211_R061_6Bands_S2.tif",
+   "model_water_iou": 0.817022039864577,
+   "mndwi_water_iou": 0.788218793828892
+  },
+  {
+   "scene": "S2A_L2A_20190318_N0211_R061_6Bands_S3.tif",
+   "model_water_iou": 0.7848703792061437,
+   "mndwi_water_iou": 0.8599492182279834
+  },
+  {
+   "scene": "S2A_L2A_20190426_N0211_R053_6Bands_S1.tif",
+   "model_water_iou": 0.9919133379382381,
+   "mndwi_water_iou": 0.9339547312414518
+  },
+  {
+   "scene": "S2A_L2A_20190426_N0211_R053_6Bands_S2.tif",
+   "model_water_iou": 0.9841131415634924,
+   "mndwi_water_iou": 0.9194806284479684
+  },
+  {
+   "scene": "S2A_L2A_20190426_N0211_R053_6Bands_S3.tif",
+   "model_water_iou": 0.9804411305577492,
+   "mndwi_water_iou": 0.895681074389975
+  },
+  {
+   "scene": "S2A_L2A_20190429_N0211_R096_6Bands_S1.tif",
+   "model_water_iou": 0.9140439089305966,
+   "mndwi_water_iou": 0.8263377063679245
+  },
+  {
+   "scene": "S2A_L2A_20190429_N0211_R096_6Bands_S2.tif",
+   "model_water_iou": 0.8735777496839444,
+   "mndwi_water_iou": 0.6734857503826623
+  },
+  {
+   "scene": "S2A_L2A_20190429_N0211_R096_6Bands_S3.tif",
+   "model_water_iou": 0.9183047054554252,
+   "mndwi_water_iou": 0.8385193970225648
+  },
+  {
+   "scene": "S2A_L2A_20190508_N0212_R078_6Bands_S1.tif",
+   "model_water_iou": 0.9946761826550511,
+   "mndwi_water_iou": 0.9706519390958648
+  },
+  {
+   "scene": "S2A_L2A_20190508_N0212_R078_6Bands_S2.tif",
+   "model_water_iou": 0.9602832610589003,
+   "mndwi_water_iou": 0.24290704371899444
+  },
+  {
+   "scene": "S2A_L2A_20190508_N0212_R078_6Bands_S3.tif",
+   "model_water_iou": 0.8625242625386403,
+   "mndwi_water_iou": 0.17786708342636004
+  },
+  {
+   "scene": "S2A_L2A_20190518_N0212_R073_6Bands_S1.tif",
+   "model_water_iou": 0.9911517611597964,
+   "mndwi_water_iou": 0.9550574443482349
+  },
+  {
+   "scene": "S2A_L2A_20190518_N0212_R073_6Bands_S2.tif",
+   "model_water_iou": 0.9827742881210907,
+   "mndwi_water_iou": 0.969502155503982
+  },
+  {
+   "scene": "S2A_L2A_20190518_N0212_R073_6Bands_S3.tif",
+   "model_water_iou": 0.9523909047295597,
+   "mndwi_water_iou": 0.8891067685441882
+  },
+  {
+   "scene": "S2A_L2A_20190724_N0213_R033_6Bands_S1.tif",
+   "model_water_iou": 0.9899535233087648,
+   "mndwi_water_iou": 0.9904850622130548
+  },
+  {
+   "scene": "S2A_L2A_20190724_N0213_R033_6Bands_S2.tif",
+   "model_water_iou": 0.9896082511387095,
+   "mndwi_water_iou": 0.9876187698463232
+  },
+  {
+   "scene": "S2A_L2A_20190724_N0213_R033_6Bands_S3.tif",
+   "model_water_iou": 0.9370242971161367,
+   "mndwi_water_iou": 0.8908139295281269
+  },
+  {
+   "scene": "S2A_L2A_20190725_N0213_R054_6Bands_S1.tif",
+   "model_water_iou": 0.9858606557377049,
+   "mndwi_water_iou": 0.977931508193504
+  },
+  {
+   "scene": "S2A_L2A_20190725_N0213_R054_6Bands_S2.tif",
+   "model_water_iou": 0.8264768800394932,
+   "mndwi_water_iou": 0.6561505365196205
+  },
+  {
+   "scene": "S2A_L2A_20190725_N0213_R054_6Bands_S3.tif",
+   "model_water_iou": 0.8970255550900712,
+   "mndwi_water_iou": 0.5963243873978996
+  },
+  {
+   "scene": "S2A_L2A_20190725_N0213_R054_6Bands_S4.tif",
+   "model_water_iou": 0.8654906917949896,
+   "mndwi_water_iou": 0.4645672074364684
+  },
+  {
+   "scene": "S2B_L2A_20190303_N0211_R065_6Bands_S1.tif",
+   "model_water_iou": 0.9736353846353457,
+   "mndwi_water_iou": 0.44548429455780897
+  },
+  {
+   "scene": "S2B_L2A_20190303_N0211_R065_6Bands_S2.tif",
+   "model_water_iou": 0.8695159278993312,
+   "mndwi_water_iou": 0.7677961591342529
+  },
+  {
+   "scene": "S2B_L2A_20190303_N0211_R065_6Bands_S3.tif",
+   "model_water_iou": 0.8198662925057775,
+   "mndwi_water_iou": 0.5205804607002211
+  },
+  {
+   "scene": "S2B_L2A_20190620_N0212_R047_6Bands_S1.tif",
+   "model_water_iou": 0.9913572971911215,
+   "mndwi_water_iou": 0.9599414212490847
+  },
+  {
+   "scene": "S2B_L2A_20190620_N0212_R047_6Bands_S2.tif",
+   "model_water_iou": 0.9809528809304501,
+   "mndwi_water_iou": 0.878543249386133
+  },
+  {
+   "scene": "S2B_L2A_20190620_N0212_R047_6Bands_S3.tif",
+   "model_water_iou": 0.9391168016723282,
+   "mndwi_water_iou": 0.31271993142650906
+  },
+  {
+   "scene": "S2B_L2A_20191015_N0213_R007_6Bands_S1.tif",
+   "model_water_iou": 0.7542914940757153,
+   "mndwi_water_iou": 0.6006003189194259
+  },
+  {
+   "scene": "S2B_L2A_20191015_N0213_R007_6Bands_S2.tif",
+   "model_water_iou": 0.9735752925410212,
+   "mndwi_water_iou": 0.914878213816351
+  },
+  {
+   "scene": "S2B_L2A_20191015_N0213_R007_6Bands_S3.tif",
+   "model_water_iou": 0.8891843889623785,
+   "mndwi_water_iou": 0.49519504540097203
+  }
+ ]
+}

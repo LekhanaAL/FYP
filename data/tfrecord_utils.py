@@ -49,21 +49,16 @@ def write_tfrecord(image_paths, mask_paths, tfrecord_path, augment=False):
         for img_path, mask_path in zip(image_paths, mask_paths):
             # Read image and mask
             image, _ = read_tiff(img_path)
-            mask, _ = read_tiff(mask_path)
-
-            # Binarize mask: all values > 0 become 1.0, else 0.0
-            mask = (mask > 0).astype(np.float32)
+            mask, _ = read_tiff(mask_path, is_mask=True)
+            mask = mask.astype(np.float32)
 
             # Ensure mask has channel dimension
             if len(mask.shape) == 2:
                 mask = np.expand_dims(mask, axis=-1)
 
-            # Ensure image has exactly 6 channels
-            if image.shape[-1] > 6:
-                image = image[..., :6]
-            elif image.shape[-1] < 6:
-                padding = np.zeros((*image.shape[:-1], 6 - image.shape[-1]), dtype=image.dtype)
-                image = np.concatenate([image, padding], axis=-1)
+            # read_tiff now returns (H, W, 6); fail loudly instead of silently slicing
+            assert image.shape[-1] == NUM_BANDS, f"{img_path}: expected {NUM_BANDS} bands, got {image.shape}"
+            assert image.shape[:2] == mask.shape[:2], f"{img_path}: image/mask size mismatch"
 
             # Augmentation (if enabled)
             if augment:
