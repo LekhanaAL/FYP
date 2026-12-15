@@ -6,7 +6,12 @@ import os
 import argparse
 import numpy as np
 import tensorflow as tf
-from osgeo import gdal
+try:
+    from osgeo import gdal
+except ImportError:
+    gdal = None
+from data.preprocessing import read_tiff
+from data.scene_dataset import predict_scene
 from models.deepwaternet import DeepWaterNet
 from utils.visualization import visualize_prediction
 from config.config import *
@@ -22,6 +27,7 @@ def load_model(checkpoint_path):
         DeepWaterNet: Loaded model
     """
     model = DeepWaterNet()
+    model(tf.zeros((1, EVAL_TILE, EVAL_TILE, NUM_BANDS)))  # build before loading weights
     model.load_weights(checkpoint_path)
     return model
 
@@ -38,29 +44,20 @@ def predict_image(model, image_path, output_path=None, visualize=True):
     Returns:
         np.ndarray: Predicted water mask
     """
-    # Read image
-    dataset = gdal.Open(image_path)
-    if dataset is None:
-        raise ValueError(f"Could not open file: {image_path}")
-    
-    # Read image data
-    image = dataset.ReadAsArray()
-    
-    # Normalize pixel values
-    image = image.astype(np.float32) / 10000.0
-    image = np.clip(image, 0, 1)
-    
-    # Add batch dimension
-    image = np.expand_dims(image, axis=0)
-    
-    # Get prediction
-    prediction = model(image, training=False)
-    prediction = prediction[0, ..., 0].numpy()
-    
+    # Read image as (H, W, 6) reflectance and predict the full scene at native resolution
+    image, _ = read_tiff(image_path)
+    prediction = predict_scene(model, image)
+    image = image[None]
+
     # Save prediction if output path is provided
-    if output_path:
+    if output_path and gdal is None:
+        import tifffile
+        os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
+        tifffile.imwrite(output_path, prediction.astype(np.float32))
+    elif output_path:
+        dataset = gdal.Open(image_path)
         # Create output directory if it doesn't exist
-        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
         
         # Create output dataset
         driver = gdal.GetDriverByName('GTiff')
@@ -96,7 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description='Predict water masks using DeepWaterNet')
     parser.add_argument('--input_path', required=True, help='Path to input image')
     parser.add_argument('--output_path', help='Path to save prediction')
-    parser.add_argument('--checkpoint_path', default=os.path.join(CHECKPOINT_DIR, 'final_model.h5'),
+    parser.add_argument('--checkpoint_path', default=os.path.join(CHECKPOINT_DIR, 'run', 'best.weights.h5'),
                       help='Path to model checkpoint')
     parser.add_argument('--no_visualize', action='store_true', help='Disable visualization')
     args = parser.parse_args()

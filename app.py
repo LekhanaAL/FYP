@@ -1,131 +1,105 @@
 """
-Flask application for DeepWaterNet frontend
+Flask web app for DeepWaterNet (serves the HTML UI and the JSON API).
+
+  python app.py            # http://localhost:5001
+
+POST /predict   multipart: image=<6-band Sentinel-2 GeoTIFF>, optional truth=<mask GeoTIFF>
+GET  /predictions, /predictions/<id>, /health
 """
 
 import os
-import time
-from datetime import datetime
-from flask import Flask, request, jsonify, render_template, send_from_directory
-from werkzeug.utils import secure_filename
-from utils.prediction import get_prediction_api
-from models.database import get_db, Prediction
-from config.config import *
+import uuid
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
-import tensorflow as tf
-from models.deepwaternet import DeepWaterNet
-from utils.preprocessing import preprocess_image
-from utils.postprocessing import postprocess_mask
-import numpy as np
-import base64
-from io import BytesIO
-from PIL import Image
+from werkzeug.utils import secure_filename
+
+from models.database import Prediction, SessionLocal
+from utils import inference
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for all routes
+CORS(app)
 
-# Configure upload folder
-UPLOAD_FOLDER = 'static/uploads'
-PREDICTION_FOLDER = 'static/predictions'
-ALLOWED_EXTENSIONS = {'.tif', '.jpg', '.jpeg', '.png'}
-
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+PREDICTION_FOLDER = os.path.join('static', 'predictions')
 os.makedirs(PREDICTION_FOLDER, exist_ok=True)
+app.config['MAX_CONTENT_LENGTH'] = int(os.environ.get('MAX_UPLOAD_MB', 200)) * 1024 * 1024
 
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['PREDICTION_FOLDER'] = PREDICTION_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
-
-# Load model
-model = DeepWaterNet()
-model.load_weights('checkpoints/final_model.weights.h5')
-
-def allowed_file(filename):
-    """Check if file extension is allowed"""
-    return os.path.splitext(filename)[1].lower() in ALLOWED_EXTENSIONS
 
 @app.route('/')
 def index():
-    """Serve the main page"""
     return render_template('index.html')
+
+
+@app.route('/health')
+def health():
+    try:
+        inference.get_model()
+        return jsonify({'status': 'ok', 'weights': inference.WEIGHTS_PATH})
+    except Exception as e:
+        return jsonify({'status': 'error', 'error': str(e)}), 503
+
 
 @app.route('/predict', methods=['POST'])
 def predict():
-    """Handle image upload and prediction"""
-    if 'image' not in request.files:
-        return jsonify({'error': 'No image provided'}), 400
-    
-    file = request.files['image']
-    if file.filename == '':
-        return jsonify({'error': 'No image selected'}), 400
-    
+    file = request.files.get('image') or request.files.get('file')
+    if file is None or file.filename == '':
+        return jsonify({'status': 'error', 'error': 'No image provided (form field "image").'}), 400
+    truth = request.files.get('truth')
+    filename = secure_filename(file.filename) or 'upload.tif'
+    data = file.read()
     try:
-        # Read and preprocess image
-        img = Image.open(file.stream)
-        img_array = np.array(img)
-        preprocessed_img = preprocess_image(img_array)
-        
-        # Predict
-        pred_mask = model.predict(preprocessed_img)
-        postprocessed_mask = postprocess_mask(pred_mask[0])
-        
-        # Convert mask to base64
-        mask_img = Image.fromarray((postprocessed_mask * 255).astype(np.uint8))
-        buffered = BytesIO()
-        mask_img.save(buffered, format="PNG")
-        mask_b64 = base64.b64encode(buffered.getvalue()).decode()
-        
-        # Calculate metrics
-        metrics = {
-            'water_percentage': float(np.mean(postprocessed_mask) * 100),
-            'confidence': float(np.max(pred_mask[0]))
-        }
-        
-            return jsonify({
-            'mask': mask_b64,
-            'metrics': metrics
-            })
+        result, arrays = inference.run(data, filename, truth.read() if truth and truth.filename else None)
+    except inference.InputError as e:
+        return jsonify({'status': 'error', 'error': str(e)}), 400
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('prediction failed')
+        return jsonify({'status': 'error', 'error': f'Prediction failed: {e}'}), 500
 
-@app.route('/predictions', methods=['GET'])
+    try:
+        paths = inference.save_outputs(arrays, PREDICTION_FOLDER, uuid.uuid4().hex[:12])
+        db = SessionLocal()
+        try:
+            rec = inference.record_prediction(db, filename, len(data), paths, result['metrics'])
+            result['id'] = rec.id
+        finally:
+            db.close()
+    except Exception:
+        app.logger.exception('could not save prediction history')  # prediction itself still returned
+    return jsonify(result)
+
+
+@app.route('/predictions')
 def get_predictions():
-    """Get list of predictions"""
+    db = SessionLocal()
     try:
-        db = next(get_db())
-        predictions = db.query(Prediction).order_by(Prediction.upload_time.desc()).all()
-        
-        return jsonify({
-            'status': 'success',
-            'predictions': [pred.to_dict() for pred in predictions]
-        })
-    except Exception as e:
-        return jsonify({'status': 'error', 'error': str(e)})
+        rows = db.query(Prediction).order_by(Prediction.upload_time.desc()).limit(100).all()
+        return jsonify({'status': 'success', 'predictions': [r.to_dict() for r in rows]})
+    finally:
+        db.close()
 
-@app.route('/predictions/<int:prediction_id>', methods=['GET'])
+
+@app.route('/predictions/<int:prediction_id>')
 def get_prediction(prediction_id):
-    """Get specific prediction details"""
+    db = SessionLocal()
     try:
-        db = next(get_db())
-        prediction = db.query(Prediction).filter(Prediction.id == prediction_id).first()
-        
-        if prediction is None:
-            return jsonify({'status': 'error', 'error': 'Prediction not found'})
-        
-        return jsonify({
-            'status': 'success',
-            'prediction': prediction.to_dict()
-        })
-    except Exception as e:
-        return jsonify({'status': 'error', 'error': str(e)})
+        rec = db.get(Prediction, prediction_id)
+        if rec is None:
+            return jsonify({'status': 'error', 'error': 'Prediction not found'}), 404
+        return jsonify({'status': 'success', 'prediction': rec.to_dict()})
+    finally:
+        db.close()
+
+
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify({'status': 'error', 'error': 'File is too large.'}), 413
+
 
 @app.route('/static/<path:filename>')
 def serve_static(filename):
-    """Serve static files"""
     return send_from_directory('static', filename)
 
+
 if __name__ == '__main__':
-    # Use environment variable for port in production
     port = int(os.environ.get('PORT', 5001))
-    # Only use debug mode in development
-    debug = os.environ.get('FLASK_ENV') == 'development'
-    app.run(host='0.0.0.0', port=port, debug=debug) 
+    app.run(host='0.0.0.0', port=port, debug=os.environ.get('FLASK_ENV') == 'development')
