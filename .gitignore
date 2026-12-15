@@ -1,4 +1,10 @@
 env2/
+.venv/
 *.tfrecords
-env2/
-*.tfrecords
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+*.db
+*.log
+ERROR
