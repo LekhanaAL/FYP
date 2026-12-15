@@ -1,182 +1,86 @@
 """
-Evaluation script for DeepWaterNet
+Evaluate DeepWaterNet on the untouched test scenes (dset-s2/val_scene, 31 scenes)
+at native resolution, against an MNDWI > 0 baseline scored the same way.
+
+  python evaluate.py --weights checkpoints/run/best.weights.h5 --dataset_path data/dset-s2
+
+Reports both metrics explicitly so they are never mixed up:
+  water IoU = TP / (TP + FP + FN) for the water class
+  mean IoU  = average of water IoU and non-water IoU (Keras BinaryIoU default)
+Pooled = all test pixels together; per-scene = average of each scene's score.
 """
 
-import os
 import argparse
+import json
+import os
+
 import numpy as np
 import tensorflow as tf
-from sklearn.metrics import confusion_matrix, roc_curve, auc
-import matplotlib.pyplot as plt
-import seaborn as sns
-from datetime import datetime
-from models.deepwaternet import DeepWaterNet
-from data.tfrecord_utils import create_tfrecord_dataset
-from utils.visualization import plot_confusion_matrix, plot_roc_curve
+
 from config.config import *
+from data.scene_dataset import list_pairs, load_scenes, predict_scene, mndwi
+from models.deepwaternet import DeepWaterNet
 
-def evaluate_model(model, dataset, threshold=0.5):
-    """
-    Evaluate model performance on a dataset
-    
-    Args:
-        model: Trained model
-        dataset: TF dataset for evaluation
-        threshold: Classification threshold
-        
-    Returns:
-        dict: Dictionary of evaluation metrics
-    """
-    # Initialize metrics
-    total_samples = 0
-    total_loss = 0
-    all_predictions = []
-    all_targets = []
-    
-    # Evaluate on dataset
-    for images, masks in dataset:
-        # Get predictions
-        predictions = model(images, training=False)
-        
-        # Compute loss
-        loss = tf.keras.losses.binary_crossentropy(masks, predictions)
-        total_loss += tf.reduce_sum(loss)
-        
-        # Store predictions and targets
-        all_predictions.extend(predictions.numpy().flatten())
-        all_targets.extend(masks.numpy().flatten())
-        total_samples += tf.shape(images)[0]
-    
-    # Convert to numpy arrays
-    all_predictions = np.array(all_predictions)
-    all_targets = np.array(all_targets)
-    
-    # Ensure targets are binary (0 or 1)
-    all_targets = (all_targets > 0.5).astype(np.float32)
-    
-    # Compute binary predictions using threshold
-    predictions_binary = (all_predictions > threshold).astype(np.float32)
-    
-    # Print min/max values for debugging
-    print(f"Targets range: [{all_targets.min()}, {all_targets.max()}]")
-    print(f"Predictions range: [{all_predictions.min()}, {all_predictions.max()}]")
-    print(f"Binary predictions range: [{predictions_binary.min()}, {predictions_binary.max()}]")
-    
-    # Confusion matrix
-    tn, fp, fn, tp = confusion_matrix(all_targets, predictions_binary).ravel()
-    
-    # Compute metrics
-    accuracy = (tp + tn) / (tp + tn + fp + fn)
-    precision = tp / (tp + fp) if (tp + fp) > 0 else 0
-    recall = tp / (tp + fn) if (tp + fn) > 0 else 0
-    f1_score = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0
-    iou = tp / (tp + fp + fn) if (tp + fp + fn) > 0 else 0
-    
-    # Compute ROC curve
-    fpr, tpr, _ = roc_curve(all_targets, all_predictions)
-    roc_auc = auc(fpr, tpr)
-    
-    # Average loss
-    avg_loss = total_loss / total_samples
-    
-    return {
-        'loss': float(avg_loss),
-        'accuracy': float(accuracy),
-        'precision': float(precision),
-        'recall': float(recall),
-        'f1_score': float(f1_score),
-        'iou': float(iou),
-        'roc_auc': float(roc_auc),
-        'confusion_matrix': np.array([[tn, fp], [fn, tp]]),
-        'roc_curve': (fpr, tpr)
-    }
 
-def generate_evaluation_report(metrics, save_dir):
-    """
-    Generate comprehensive evaluation report
-    
-    Args:
-        metrics (dict): Dictionary of evaluation metrics
-        save_dir (str): Directory to save report
-    """
-    os.makedirs(save_dir, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    report_path = os.path.join(save_dir, f'evaluation_report_{timestamp}.txt')
-    
-    # Write metrics to file
-    with open(report_path, 'w') as f:
-        f.write("DeepWaterNet Evaluation Report\n")
-        f.write("===========================\n\n")
-        
-        f.write("Performance Metrics:\n")
-        f.write("------------------\n")
-        f.write(f"Loss: {metrics['loss']:.4f}\n")
-        f.write(f"Accuracy: {metrics['accuracy']:.4f}\n")
-        f.write(f"Precision: {metrics['precision']:.4f}\n")
-        f.write(f"Recall: {metrics['recall']:.4f}\n")
-        f.write(f"F1 Score: {metrics['f1_score']:.4f}\n")
-        f.write(f"IoU: {metrics['iou']:.4f}\n")
-        f.write(f"ROC AUC: {metrics['roc_auc']:.4f}\n\n")
-        
-        f.write("Confusion Matrix:\n")
-        f.write("----------------\n")
-        f.write(f"TN: {metrics['confusion_matrix'][0,0]}\n")
-        f.write(f"FP: {metrics['confusion_matrix'][0,1]}\n")
-        f.write(f"FN: {metrics['confusion_matrix'][1,0]}\n")
-        f.write(f"TP: {metrics['confusion_matrix'][1,1]}\n")
-    
-    # Plot confusion matrix
-    plot_confusion_matrix(
-        metrics['confusion_matrix'],
-        save_path=os.path.join(save_dir, f'confusion_matrix_{timestamp}.png')
-    )
-    
-    # Plot ROC curve
-    plot_roc_curve(
-        metrics['roc_curve'][0],
-        metrics['roc_curve'][1],
-        metrics['roc_auc'],
-        save_path=os.path.join(save_dir, f'roc_curve_{timestamp}.png')
-    )
-    
-    print(f"Evaluation report saved to: {report_path}")
+def confusion(pred, mask):
+    m = mask.astype(bool)
+    return np.array([np.sum(pred & m), np.sum(pred & ~m), np.sum(~pred & m), np.sum(~pred & ~m)], np.int64)
+
+
+def scores(c):
+    tp, fp, fn, tn = c
+    water = tp / max(tp + fp + fn, 1)
+    land = tn / max(tn + fp + fn, 1)
+    return {'water_iou': water, 'mean_iou': (water + land) / 2,
+            'accuracy': (tp + tn) / c.sum(),
+            'precision': tp / max(tp + fp, 1), 'recall': tp / max(tp + fn, 1),
+            'f1': 2 * tp / max(2 * tp + fp + fn, 1)}
+
+
+def summarise(per_scene_conf):
+    pooled = scores(sum(per_scene_conf))
+    per = [scores(c) for c in per_scene_conf]
+    mean_per = {k: float(np.mean([p[k] for p in per])) for k in per[0]}
+    return {'pooled': {k: float(v) for k, v in pooled.items()}, 'per_scene_mean': mean_per}
+
 
 def main():
-    """Main function"""
-    parser = argparse.ArgumentParser(description='Evaluate DeepWaterNet model')
-    parser.add_argument('--checkpoint_path', required=True, help='Path to model checkpoint')
-    parser.add_argument('--dataset_path', required=True, help='Path to evaluation dataset')
-    parser.add_argument('--output_dir', default='evaluation_results', help='Directory to save evaluation results')
-    parser.add_argument('--threshold', type=float, default=0.5, help='Classification threshold')
-    args = parser.parse_args()
-    
-    # Create evaluation dataset
-    eval_dataset = create_tfrecord_dataset(
-        args.dataset_path,
-        batch_size=BATCH_SIZE,
-        is_training=False
-    )
-    
-    # Get a sample batch to build the model
-    for images, _ in eval_dataset:
-        sample_batch = images
-        break
-    
-    # Load and build model
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--weights', required=True)
+    ap.add_argument('--dataset_path', required=True)
+    ap.add_argument('--output', default='evaluation_results/test_metrics.json')
+    ap.add_argument('--threshold', type=float, default=0.5)
+    a = ap.parse_args()
+
+    pairs = list_pairs(os.path.join(a.dataset_path, 'val_scene'), os.path.join(a.dataset_path, 'val_truth'))
+    images, masks = load_scenes(pairs)
+
     model = DeepWaterNet()
-    # Build model by calling it on sample input
-    _ = model(sample_batch, training=False)
-    model.load_weights(args.checkpoint_path)
-    
-    # Evaluate model
-    print("Evaluating model...")
-    metrics = evaluate_model(model, eval_dataset, threshold=args.threshold)
-    
-    # Generate report
-    print("Generating evaluation report...")
-    generate_evaluation_report(metrics, args.output_dir)
-    
-    print("Evaluation complete!")
+    model(tf.zeros((1, EVAL_TILE, EVAL_TILE, NUM_BANDS)))
+    model.load_weights(a.weights)
+
+    model_conf, base_conf, rows = [], [], []
+    for (s, _), img, msk in zip(pairs, images, masks):
+        mc = confusion(predict_scene(model, img) > a.threshold, msk)
+        bc = confusion(mndwi(img) > 0, msk)
+        model_conf.append(mc); base_conf.append(bc)
+        rows.append({'scene': os.path.basename(s),
+                     'model_water_iou': float(scores(mc)['water_iou']),
+                     'mndwi_water_iou': float(scores(bc)['water_iou'])})
+
+    result = {'test_scenes': len(pairs), 'parameters': int(model.count_params()),
+              'threshold': a.threshold,
+              'deepwaternet': summarise(model_conf), 'mndwi_baseline': summarise(base_conf),
+              'per_scene': rows}
+    os.makedirs(os.path.dirname(a.output) or '.', exist_ok=True)
+    json.dump(result, open(a.output, 'w'), indent=1)
+
+    for name in ('deepwaternet', 'mndwi_baseline'):
+        p, q = result[name]['pooled'], result[name]['per_scene_mean']
+        print(f"{name:15s} water IoU {p['water_iou']:.4f} (per-scene {q['water_iou']:.4f}) | "
+              f"mean IoU {p['mean_iou']:.4f} | F1 {p['f1']:.4f} | acc {p['accuracy']:.4f}")
+    print(f"saved {a.output}")
+
 
 if __name__ == '__main__':
-    main() 
+    main()
